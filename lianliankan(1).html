@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>QQ彻连连看</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#6e260e', // 焦红
+                        secondary: '#7b1818', // 法鲁红
+                        accent: '#fa9fa0', // 柔和红色
+                        light: '#fff0f0',
+                    },
+                    fontFamily: {
+                        sans: ['SimHei', 'WenQuanYi Micro Hei', 'Heiti TC', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+
+            .game-shadow {
+                box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+            }
+
+            .btn-hover {
+                transition: all 0.2s ease;
+            }
+
+                .btn-hover:hover {
+                    transform: translateY(-2px);
+                    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+                }
+
+            .loader {
+                border-top-color: #7b1818;
+                animation: spinner 0.8s linear infinite;
+            }
+
+            @keyframes spinner {
+                0% { transform: rotate(0deg); }
+                100% { transform: rotate(360deg); }
+            }
+
+            #heartsContainer {
+                position: absolute;
+                top: -40px;
+                left: 20px;
+                z-index: 10;
+                display: flex;
+                gap: 8px;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-light to-accent min-h-screen flex flex-col items-center justify-center p-2 overflow-hidden">
+    <div class="relative w-full max-w-4xl flex flex-col items-center justify-center">
+        <!-- 游戏画布容器 -->
+        <div class="relative w-full flex justify-center items-center">
+            <!-- 心形容器 -->
+            <div id="heartsContainer"></div>
+            <canvas id="gameCanvas" class="game-shadow rounded-lg bg-white/80"></canvas>
+        </div>
+
+        <!-- 游戏信息栏 -->
+        <div id="gameInfo" class="w-full mt-2 flex justify-between items-center px-4 py-2 text-primary font-bold">
+            <div id="timeDisplay" class="text-lg">时间: 0秒</div>
+            <div id="pairsDisplay" class="text-lg">已消除: 0/40</div>
+        </div>
+
+        <!-- 控制按钮 -->
+        <div id="controls" class="w-full mt-2 flex justify-between px-4">
+            <button id="restartBtn" class="bg-secondary text-white px-4 py-2 rounded-lg btn-hover flex items-center">
+                <i class="fa fa-refresh mr-2"></i> 重新开始
+            </button>
+            <button id="hintBtn" class="bg-secondary text-white px-4 py-2 rounded-lg btn-hover flex items-center">
+                <i class="fa fa-info-circle mr-2"></i> 玩法说明
+            </button>
+        </div>
+
+        <!-- 提示弹窗 -->
+        <div id="hintModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+            <div class="bg-white rounded-xl p-6 max-w-md w-full mx-4 game-shadow">
+                <h3 class="text-xl font-bold text-primary text-center mb-4">连连看玩法说明</h3>
+                <ul class="space-y-3 text-gray-700">
+                    <li class="flex items-start">
+                        <span class="text-primary mr-2">1.</span>
+                        <span>点击两个相同的图片进行配对消除</span>
+                    </li>
+                    <li class="flex items-start">
+                        <span class="text-primary mr-2">2.</span>
+                        <span>两个图片之间最多可经 2 个转折点连接</span>
+                    </li>
+                    <li class="flex items-start">
+                        <span class="text-primary mr-2">3.</span>
+                        <span>连线不能穿过其他图片</span>
+                    </li>
+                    <li class="flex items-start">
+                        <span class="text-primary mr-2">4.</span>
+                        <span>消除所有图片即可获胜</span>
+                    </li>
+                    <li class="flex items-start">
+                        <span class="text-primary mr-2">5.</span>
+                        <span>连续三次消除失败则游戏结束</span>
+                    </li>
+                </ul>
+                <div class="mt-6 text-center text-sm text-gray-500">
+                    点击任意位置关闭提示
+                </div>
+            </div>
+        </div>
+
+        <!-- 游戏结束弹窗 -->
+         <div id="gameOverModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+            <div class="bg-white rounded-xl p-6 max-w-md w-full mx-4 game-shadow text-center">
+                <h3 class="text-2xl font-bold text-primary mb-4">游戏结束!</h3>
+                <p class="text-xl mb-2">恭喜您完成游戏</p>
+                <p id="finalTime" class="text-lg mb-4">用时: 0秒</p>
+                <div class="text-gray-600 mb-6 space-y-1">
+                    <p>游戏制作：偷偷(*'v'*)</p>
+                    <p>感谢背景绘制：溪亭日暮</p>
+                   <p>感谢所有参与游戏测试和提供idea的亲友</p>
+                </div>
+                <button id="playAgainBtn" class="bg-secondary text-white px-6 py-3 rounded-lg btn-hover text-lg">
+                    重新开始游戏
+                </button>
+            </div>
+        </div>
+
+        <!-- 游戏失败弹窗 -->
+        <div id="gameFailedModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+            <div class="bg-white rounded-xl p-6 max-w-md w-full mx-4 game-shadow text-center">
+                <h3 class="text-2xl font-bold text-primary mb-4">游戏失败!</h3>
+                <p class="text-xl mb-2">很遗憾，您未能完成挑战</p>
+                <p id="failedTime" class="text-lg mb-4">用时: 0秒</p>
+                <div class="text-gray-600 mb-6">
+                    <p>再试一次，相信你能做得更好！</p>
+                </div>
+                <button id="tryAgainBtn" class="bg-secondary text-white px-6 py-3 rounded-lg btn-hover text-lg">
+                    再试一次
+                </button>
+            </div>
+        </div>
+
+        <!-- 加载页面 -->
+        <div id="loadingModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+            <div class="bg-white rounded-xl p-6 max-w-md w-full mx-4 game-shadow text-center">
+                <h3 class="text-2xl font-bold text-primary mb-6">QQ彻连连看</h3>
+                <div class="space-y-4 text-gray-700 mb-8">
+                    <p>正在加载游戏资源，请稍候...</p>
+                    <div class="w-16 h-16 border-4 border-gray-200 rounded-full loader mx-auto"></div>
+                    <p id="loadingProgress" class="text-sm">0/11 资源加载中</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 开始游戏弹窗 -->
+        <div id="startModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 hidden">
+            <div class="bg-white rounded-xl p-6 max-w-md w-full mx-4 game-shadow text-center">
+                <h3 class="text-2xl font-bold text-primary mb-6">QQ彻连连看</h3>
+                <div class="space-y-4 text-gray-700 mb-8">
+                    <p>欢迎来到QQ彻的连连看！</p>
+                    <p>请找到相同的宝贝并消除他们，</p>
+                    <p>彻咪的奖励等着你哦！</p>
+                </div>
+                <button id="startBtn" class="bg-secondary text-white px-6 py-3 rounded-lg btn-hover text-lg">
+                    开始游戏
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 游戏常量
+        const GRID_COLS = 10;
+        const GRID_ROWS = 8;
+        const TOTAL_CELLS = GRID_ROWS * GRID_COLS;
+        const PAIR_TYPES = 10;
+        const MAX_FAILURES = 3; // 最大失败次数
+
+        // 游戏状态
+        const GameState = {
+            INTRO: 0,
+            WAITING: 1,
+            PLAYING: 2,
+            GAME_OVER: 3,
+            GAME_FAILED: 4 // 新增游戏失败状态
+        };
+
+        // 颜色定义
+        const COLORS = {
+            WHITE: '#ffffff',
+            BLACK: '#000000',
+            BLUE: '#6e260e',       // 焦红
+            LIGHT_BLUE: '#7b1818', // 法鲁红
+            GREEN: '#fa9fa0',      // 柔和红色
+            TRANSPARENT: 'rgba(0, 0, 0, 0)'
+        };
+
+        // 图片资源
+        const IMAGE_URLS = [
+            'https://i.postimg.cc/c1ncFSpv/s01.png',
+            'https://i.postimg.cc/kXPvZHCf/s02.png',
+            'https://i.postimg.cc/C18F2m17/s03.jpg',
+            'https://i.postimg.cc/sxRVC7Gr/s04.jpg',
+            'https://i.postimg.cc/fyjMzyY0/s05.jpg',
+            'https://i.postimg.cc/fyKh4Fhc/s06.jpg',
+            'https://i.postimg.cc/j5YVDKx6/s07.jpg',
+            'https://i.postimg.cc/C1G3Dt53/s08.jpg',
+            'https://i.postimg.cc/qMMPh1TF/s09.jpg',
+            'https://i.postimg.cc/X7HTw9NY/s10.jpg'
+        ];
+
+        // 背景图片
+        const BACKGROUND_IMAGE_URL = 'https://i.postimg.cc/9F3j4Cfk/QCback.png';
+
+        class LianLianKan {
+            constructor() {
+                // 获取画布和上下文
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+
+                // 获取心形容器
+                this.heartsContainer = document.getElementById('heartsContainer');
+
+                // 加载资源
+                this.images = [];
+                this.backgroundImage = null;
+                this.loadingCount = 0;
+                this.totalResources = IMAGE_URLS.length + 1;
+
+                // 游戏状态
+                this.resetGame();
+
+                // 绑定事件
+                this.bindEvents();
+
+                // 调整画布大小
+                this.resizeCanvas();
+                window.addEventListener('resize', () => this.resizeCanvas());
+
+                // 开始加载资源
+                this.loadResources();
+
+                // 游戏循环控制
+                this.animationId = null;
+            }
+
+            resetGame() {
+                // 游戏状态初始化
+                this.grid = Array(GRID_ROWS).fill().map(() => Array(GRID_COLS).fill(0));
+                this.selected = null;
+                this.pairs = 0;
+                this.totalPairs = TOTAL_CELLS / 2;
+                this.startTime = 0;
+                this.elapsedTime = 0;
+                this.gameState = GameState.WAITING;
+                this.failures = 0; // 失败次数
+                this.hearts = [true, true, true]; // 三个心形的填充状态
+
+                // 路径显示相关
+                this.pathPoints = [];
+                this.pathStartTime = 0;
+
+                // 生成游戏网格
+                this.generateGrid();
+
+                // 停止当前游戏循环
+                if (this.animationId) {
+                    cancelAnimationFrame(this.animationId);
+                    this.animationId = null;
+                }
+
+                // 更新心形显示
+                this.updateHeartsDisplay();
+
+                // 重绘界面
+                this.draw();
+            }
+
+            // 更新心形显示
+            updateHeartsDisplay() {
+                // 清空容器
+                this.heartsContainer.innerHTML = '';
+
+                // 根据心形状态添加心形
+                this.hearts.forEach(filled => {
+                    const heart = document.createElement('div');
+                    heart.className = 'heart-icon';
+                    heart.innerHTML = `
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="${filled ? '#7b1818' : 'none'}" stroke="#7b1818" stroke-width="2">
+                            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                        </svg>
+                    `;
+                    this.heartsContainer.appendChild(heart);
+                });
+            }
+
+            generateGrid() {
+                const imgIndices = [];
+                const baseCount = TOTAL_CELLS / PAIR_TYPES;
+
+                // 每种图片添加对应数量
+                for (let i = 0; i < PAIR_TYPES; i++) {
+                    for (let j = 0; j < baseCount; j++) {
+                        imgIndices.push(i + 1); // 使用1开始的索引
+                    }
+                }
+
+                // 打乱顺序
+                this.shuffleArray(imgIndices);
+
+                // 填充网格
+                let index = 0;
+                for (let row = 0; row < GRID_ROWS; row++) {
+                    for (let col = 0; col < GRID_COLS; col++) {
+                        this.grid[row][col] = imgIndices[index];
+                        index++;
+                    }
+                }
+            }
+
+            shuffleArray(array) {
+                for (let i = array.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [array[i], array[j]] = [array[j], array[i]];
+                }
+            }
+
+            loadResources() {
+                // 加载背景图片
+                this.backgroundImage = new Image();
+                this.backgroundImage.src = BACKGROUND_IMAGE_URL;
+                this.backgroundImage.onload = () => this.checkLoadingComplete();
+                this.backgroundImage.onerror = () => this.checkLoadingComplete(); // 出错也继续
+
+                // 加载游戏图片
+                IMAGE_URLS.forEach((url, index) => {
+                    const img = new Image();
+                    img.src = url;
+                    img.onload = () => this.checkLoadingComplete();
+                    img.onerror = () => this.checkLoadingComplete(); // 出错也继续
+                    this.images[index] = img;
+                });
+            }
+
+            checkLoadingComplete() {
+                this.loadingCount++;
+                // 更新加载进度
+                document.getElementById('loadingProgress').textContent =
+                    `${this.loadingCount}/${this.totalResources} 资源加载中`;
+
+                if (this.loadingCount === this.totalResources) {
+                    // 所有资源加载完成，隐藏加载页面，显示开始页面
+                    setTimeout(() => {
+                        document.getElementById('loadingModal').classList.add('hidden');
+                        document.getElementById('startModal').classList.remove('hidden');
+                    }, 500);
+
+                    // 资源加载完成后绘制一次
+                    this.draw();
+                }
+            }
+
+            resizeCanvas() {
+                // 计算最佳尺寸，确保网格能完整显示
+                const containerWidth = Math.min(window.innerWidth - 20, 800);
+                const containerHeight = Math.min(window.innerHeight - 150, 600);
+
+                // 计算每个格子的大小
+                this.gridSize = Math.floor(
+                    Math.min(
+                        containerWidth / GRID_COLS,
+                        containerHeight / GRID_ROWS
+                    ) - 2
+                );
+
+                // 设置画布大小，预留左上角的心形位置
+                this.canvas.width = this.gridSize * GRID_COLS + (GRID_COLS - 1);
+                this.canvas.height = this.gridSize * GRID_ROWS + (GRID_ROWS - 1);
+
+                // 重新绘制
+                this.draw();
+            }
+
+            bindEvents() {
+                // 鼠标点击事件
+                this.canvas.addEventListener('click', (e) => this.handleClick(e));
+
+                // 触摸事件
+                this.canvas.addEventListener('touchstart', (e) => {
+                    e.preventDefault(); // 防止触摸缩放
+                    this.handleClick(e.touches[0]);
+                }, { passive: false });
+
+                // 按钮事件 - 重新开始按钮逻辑
+                document.getElementById('restartBtn').addEventListener('click', () => {
+                    this.resetGame();
+                    this.startGame();
+                });
+
+                document.getElementById('hintBtn').addEventListener('click', () => this.showHintModal());
+                document.getElementById('startBtn').addEventListener('click', () => this.startGame());
+                document.getElementById('playAgainBtn').addEventListener('click', () => {
+                    this.resetGame();
+                    this.startGame();
+                    document.getElementById('gameOverModal').classList.add('hidden');
+                });
+
+                // 游戏失败后再试一次
+                document.getElementById('tryAgainBtn').addEventListener('click', () => {
+                    this.resetGame();
+                    this.startGame();
+                    document.getElementById('gameFailedModal').classList.add('hidden');
+                });
+
+                // 关闭提示框
+                document.getElementById('hintModal').addEventListener('click', () => {
+                    document.getElementById('hintModal').classList.add('hidden');
+                });
+            }
+
+            startGame() {
+                document.getElementById('startModal').classList.add('hidden');
+                this.gameState = GameState.PLAYING;
+                this.startTime = Date.now();
+                this.gameLoop();
+            }
+
+            showHintModal() {
+                document.getElementById('hintModal').classList.remove('hidden');
+            }
+
+            handleClick(event) {
+                if (this.gameState !== GameState.PLAYING) return;
+
+                // 获取相对于画布的坐标
+                const rect = this.canvas.getBoundingClientRect();
+                const x = event.clientX - rect.left;
+                const y = event.clientY - rect.top;
+
+                // 计算点击的格子
+                const col = Math.floor(x / (this.gridSize + 1));
+                const row = Math.floor(y / (this.gridSize + 1));
+
+                // 检查是否在有效范围内
+                if (row < 0 || row >= GRID_ROWS || col < 0 || col >= GRID_COLS) return;
+                if (this.grid[row][col] === 0) return;
+
+                if (this.selected === null) {
+                    this.selected = { row, col };
+                } else if (this.selected.row === row && this.selected.col === col) {
+                    // 点击同一个格子，取消选择
+                    this.selected = null;
+                } else {
+                    // 检查是否可以消除
+                    if (this.isValidMove(this.selected, { row, col })) {
+                        // 记录路径
+                        this.pathPoints = this.getPathPoints(this.selected, { row, col });
+                        this.pathStartTime = Date.now();
+
+                        // 消除两个格子
+                        this.grid[this.selected.row][this.selected.col] = 0;
+                        this.grid[row][col] = 0;
+                        this.pairs++;
+
+                        // 检查是否获胜
+                        if (this.checkWin()) {
+                            this.gameState = GameState.GAME_OVER;
+                            document.getElementById('finalTime').textContent = `用时: ${this.elapsedTime}秒`;
+                            document.getElementById('gameOverModal').classList.remove('hidden');
+                        }
+                    } else {
+                        // 消除失败，记录失败次数
+                        this.failures++;
+                        // 更新心形状态
+                        if (this.failures <= MAX_FAILURES) {
+                            this.hearts[this.failures - 1] = false;
+                        }
+
+                        // 更新心形显示
+                        this.updateHeartsDisplay();
+
+                        // 检查是否失败次数达到上限
+                        if (this.failures >= MAX_FAILURES) {
+                            this.gameState = GameState.GAME_FAILED;
+                            document.getElementById('failedTime').textContent = `用时: ${this.elapsedTime}秒`;
+                            document.getElementById('gameFailedModal').classList.remove('hidden');
+                        }
+                    }
+                    this.selected = null;
+                }
+            }
+
+            checkWin() {
+                for (let row = 0; row < GRID_ROWS; row++) {
+                    for (let col = 0; col < GRID_COLS; col++) {
+                        if (this.grid[row][col] !== 0) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            }
+
+            isValidMove(pos1, pos2) {
+                // 检查图片是否相同
+                if (this.grid[pos1.row][pos1.col] !== this.grid[pos2.row][pos2.col]) {
+                    return false;
+                }
+
+                // 直线连接
+                if (this.checkStraightLine(pos1, pos2)) {
+                    return true;
+                }
+
+                // 外围直线连接
+                if (this.checkOuterConnection(pos1, pos2)) {
+                    return true;
+                }
+
+                // 一次转折
+                if (this.checkOneTurn(pos1, pos2)) {
+                    return true;
+                }
+
+                // 两次转折
+                if (this.checkTwoTurns(pos1, pos2)) {
+                    return true;
+                }
+
+                return false;
+            }
+
+            checkStraightLine(pos1, pos2) {
+                // 同一行
+                if (pos1.row === pos2.row) {
+                    const minCol = Math.min(pos1.col, pos2.col);
+                    const maxCol = Math.max(pos1.col, pos2.col);
+
+                    // 检查中间所有格子（不包括起点和终点）
+                    for (let col = minCol + 1; col < maxCol; col++) {
+                        if (this.grid[pos1.row][col] !== 0) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+
+                // 同一列
+                if (pos1.col === pos2.col) {
+                    const minRow = Math.min(pos1.row, pos2.row);
+                    const maxRow = Math.max(pos1.row, pos2.row);
+
+                    // 检查中间所有格子（不包括起点和终点）
+                    for (let row = minRow + 1; row < maxRow; row++) {
+                        if (this.grid[row][pos1.col] !== 0) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+
+                return false;
+            }
+
+            // 检查是否可以通过外围边界连接
+            checkOuterConnection(pos1, pos2) {
+                // 检查水平外围连接（同一行）
+                if (pos1.row === pos2.row) {
+                    // 向左延伸到边界
+                    let canConnectLeft = true;
+                    for (let col = 0; col < Math.min(pos1.col, pos2.col); col++) {
+                        if (this.grid[pos1.row][col] !== 0) {
+                            canConnectLeft = false;
+                            break;
+                        }
+                    }
+                    
+                    // 向右延伸到边界
+                    let canConnectRight = true;
+                    for (let col = Math.max(pos1.col, pos2.col) + 1; col < GRID_COLS; col++) {
+                        if (this.grid[pos1.row][col] !== 0) {
+                            canConnectRight = false;
+                            break;
+                        }
+                    }
+                    
+                    return canConnectLeft || canConnectRight;
+                }
+
+                // 检查垂直外围连接（同一列）
+                if (pos1.col === pos2.col) {
+                    // 向上延伸到边界
+                    let canConnectUp = true;
+                    for (let row = 0; row < Math.min(pos1.row, pos2.row); row++) {
+                        if (this.grid[row][pos1.col] !== 0) {
+                            canConnectUp = false;
+                            break;
+                        }
+                    }
+                    
+                    // 向下延伸到边界
+                    let canConnectDown = true;
+                    for (let row = Math.max(pos1.row, pos2.row) + 1; row < GRID_ROWS; row++) {
+                        if (this.grid[row][pos1.col] !== 0) {
+                            canConnectDown = false;
+                            break;
+                        }
+                    }
+                    
+                    return canConnectUp || canConnectDown;
+                }
+
+                return false;
+            }
+
+            checkOneTurn(pos1, pos2) {
+                // 检查是否可以通过一个转折点连接
+                if (pos1.row !== pos2.row && pos1.col !== pos2.col) {
+                    // 转折点1: (pos1.row, pos2.col)
+                    const turnPoint1 = { row: pos1.row, col: pos2.col };
+                    // 转折点为空
+                    const turnPoint1Empty = this.grid[pos1.row][pos2.col] === 0;
+                    
+                    if (turnPoint1Empty &&
+                        this.checkStraightLine(pos1, turnPoint1) &&
+                        this.checkStraightLine(turnPoint1, pos2)) {
+                        return true;
+                    }
+
+                    // 转折点2: (pos2.row, pos1.col)
+                    const turnPoint2 = { row: pos2.row, col: pos1.col };
+                    // 转折点为空
+                    const turnPoint2Empty = this.grid[pos2.row][pos1.col] === 0;
+                    
+                    if (turnPoint2Empty &&
+                        this.checkStraightLine(pos1, turnPoint2) &&
+                        this.checkStraightLine(turnPoint2, pos2)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            checkTwoTurns(pos1, pos2) {
+                // 尝试所有可能的中间行（垂直-水平-垂直路径）
+                for (let row = 0; row < GRID_ROWS; row++) {
+                    // 跳过起始行和目标行，因为这种情况应该被一次转折处理
+                    if (row === pos1.row || row === pos2.row) continue;
+                    
+                    // 检查中间点是否为空
+                    const point1Empty = this.grid[row][pos1.col] === 0;
+                    const point2Empty = this.grid[row][pos2.col] === 0;
+                    
+                    if (!point1Empty || !point2Empty) continue;
+
+                    // 检查垂直路径1
+                    if (!this.checkStraightLine(pos1, { row, col: pos1.col })) continue;
+
+                    // 检查水平路径
+                    const minCol = Math.min(pos1.col, pos2.col);
+                    const maxCol = Math.max(pos1.col, pos2.col);
+                    let horizontalClear = true;
+                    for (let col = minCol + 1; col < maxCol; col++) {
+                        if (this.grid[row][col] !== 0) {
+                            horizontalClear = false;
+                            break;
+                        }
+                    }
+                    if (!horizontalClear) continue;
+
+                    // 检查垂直路径2
+                    if (this.checkStraightLine({ row, col: pos2.col }, pos2)) {
+                        return true;
+                    }
+                }
+
+                // 尝试所有可能的中间列（水平-垂直-水平路径）
+                for (let col = 0; col < GRID_COLS; col++) {
+                    // 跳过起始列和目标列，因为这种情况应该被一次转折处理
+                    if (col === pos1.col || col === pos2.col) continue;
+                    
+                    // 检查中间点是否为空
+                    const point1Empty = this.grid[pos1.row][col] === 0;
+                    const point2Empty = this.grid[pos2.row][col] === 0;
+                    
+                    if (!point1Empty || !point2Empty) continue;
+
+                    // 检查水平路径1
+                    if (!this.checkStraightLine(pos1, { row: pos1.row, col })) continue;
+
+                    // 检查垂直路径
+                    const minRow = Math.min(pos1.row, pos2.row);
+                    const maxRow = Math.max(pos1.row, pos2.row);
+                    let verticalClear = true;
+                    for (let row = minRow + 1; row < maxRow; row++) {
+                        if (this.grid[row][col] !== 0) {
+                            verticalClear = false;
+                            break;
+                        }
+                    }
+                    if (!verticalClear) continue;
+
+                    // 检查水平路径2
+                    if (this.checkStraightLine({ row: pos2.row, col }, pos2)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            getPathPoints(pos1, pos2) {
+                // 获取两个点之间的路径点
+                const points = [this.getCellCenter(pos1.row, pos1.col)];
+
+                // 直线连接
+                if (this.checkStraightLine(pos1, pos2)) {
+                    points.push(this.getCellCenter(pos2.row, pos2.col));
+                    return points;
+                }
+
+                // 一次转折
+                if (this.checkOneTurn(pos1, pos2)) {
+                    // 检查第一个转折点
+                    if (this.grid[pos1.row][pos2.col] === 0) {
+                        points.push(this.getCellCenter(pos1.row, pos2.col));
+                        points.push(this.getCellCenter(pos2.row, pos2.col));
+                        return points;
+                    }
+
+                    // 检查第二个转折点
+                    if (this.grid[pos2.row][pos1.col] === 0) {
+                        points.push(this.getCellCenter(pos2.row, pos1.col));
+                        points.push(this.getCellCenter(pos2.row, pos2.col));
+                        return points;
+                    }
+                }
+
+                // 两次转折
+                for (let row = 0; row < GRID_ROWS; row++) {
+                    if (this.grid[row][pos1.col] === 0 && this.grid[row][pos2.col] === 0) {
+                        if (this.checkStraightLine(pos1, { row, col: pos1.col }) &&
+                            this.checkStraightLine({ row, col: pos1.col }, { row, col: pos2.col }) &&
+                            this.checkStraightLine({ row, col: pos2.col }, pos2)) {
+                            points.push(this.getCellCenter(row, pos1.col));
+                            points.push(this.getCellCenter(row, pos2.col));
+                            points.push(this.getCellCenter(pos2.row, pos2.col));
+                            return points;
+                        }
+                    }
+                }
+
+                for (let col = 0; col < GRID_COLS; col++) {
+                    if (this.grid[pos1.row][col] === 0 && this.grid[pos2.row][col] === 0) {
+                        if (this.checkStraightLine(pos1, { row: pos1.row, col }) &&
+                            this.checkStraightLine({ row: pos1.row, col }, { row: pos2.row, col }) &&
+                            this.checkStraightLine({ row: pos2.row, col }, pos2)) {
+                            points.push(this.getCellCenter(pos1.row, col));
+                            points.push(this.getCellCenter(pos2.row, col));
+                            points.push(this.getCellCenter(pos2.row, pos2.col));
+                            return points;
+                        }
+                    }
+                }
+
+                return [];
+            }
+
+            getCellCenter(row, col) {
+                // 计算格子中心点坐标
+                const x = col * (this.gridSize + 1) + this.gridSize / 2;
+                const y = row * (this.gridSize + 1) + this.gridSize / 2;
+                return { x, y };
+            }
+
+            draw() {
+                // 清空画布
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+
+                // 绘制背景
+                if (this.backgroundImage) {
+                    this.ctx.save();
+                    this.ctx.globalAlpha = 0.2;
+                    this.ctx.drawImage(
+                        this.backgroundImage,
+                        0, 0, this.canvas.width, this.canvas.height
+                    );
+                    this.ctx.restore();
+                }
+
+                // 绘制消除路径（显示0.5秒）
+                if (this.pathPoints.length > 0 && Date.now() - this.pathStartTime < 500) {
+                    this.ctx.strokeStyle = COLORS.GREEN;
+                    this.ctx.lineWidth = 1;
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(this.pathPoints[0].x, this.pathPoints[0].y);
+
+                    for (let i = 1; i < this.pathPoints.length; i++) {
+                        this.ctx.lineTo(this.pathPoints[i].x, this.pathPoints[i].y);
+                    }
+
+                    this.ctx.stroke();
+
+                    // 绘制路径点
+                    this.ctx.fillStyle = COLORS.GREEN;
+                    this.pathPoints.forEach(point => {
+                        this.ctx.beginPath();
+                        this.ctx.arc(point.x, point.y, 2, 0, Math.PI * 2);
+                        this.ctx.fill();
+                    });
+                }
+
+                // 绘制网格
+                for (let row = 0; row < GRID_ROWS; row++) {
+                    for (let col = 0; col < GRID_COLS; col++) {
+                        const cellValue = this.grid[row][col];
+                        if (cellValue === 0) continue;
+
+                        // 计算位置
+                        const x = col * (this.gridSize + 1);
+                        const y = row * (this.gridSize + 1);
+
+                        // 绘制图片
+                        if (this.images[cellValue - 1]) {
+                            this.ctx.drawImage(
+                                this.images[cellValue - 1],
+                                x, y, this.gridSize, this.gridSize
+                            );
+                        } else {
+                            // 图片未加载时显示占位符
+                            this.ctx.fillStyle = COLORS.LIGHT_BLUE;
+                            this.ctx.fillRect(x, y, this.gridSize, this.gridSize);
+                            this.ctx.fillStyle = COLORS.WHITE;
+                            this.ctx.textAlign = 'center';
+                            this.ctx.textBaseline = 'middle';
+                            this.ctx.fillText(cellValue, x + this.gridSize / 2, y + this.gridSize / 2);
+                        }
+
+                        // 绘制选中状态
+                        if (this.selected && this.selected.row === row && this.selected.col === col) {
+                            this.ctx.strokeStyle = COLORS.BLUE;
+                            this.ctx.lineWidth = 3;
+                            this.ctx.strokeRect(x, y, this.gridSize, this.gridSize);
+                        }
+                    }
+                }
+
+                // 更新游戏信息
+                document.getElementById('timeDisplay').textContent = `时间: ${this.elapsedTime}秒`;
+                document.getElementById('pairsDisplay').textContent = `已消除: ${this.pairs}/${this.totalPairs}`;
+            }
+
+            gameLoop() {
+                if (this.gameState === GameState.PLAYING) {
+                    // 更新时间
+                    this.elapsedTime = Math.floor((Date.now() - this.startTime) / 1000);
+
+                    // 重绘
+                    this.draw();
+
+                    // 继续循环
+                    this.animationId = requestAnimationFrame(() => this.gameLoop());
+                }
+            }
+        }
+
+        // 当页面加载完成后初始化游戏
+        window.addEventListener('load', () => {
+            const game = new LianLianKan();
+        });
+    </script>
+</body>
+</html>
